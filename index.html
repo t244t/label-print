@@ -363,8 +363,8 @@ const LAYOUT_KEYS = ['cols', 'rows', 'lw', 'lh', 'mt', 'ml', 'gx', 'gy'];
 function defaultLayout() {
   const s = M.settings || {};
   const g = (k, d) => (s[k] !== undefined && s[k] !== '' ? s[k] : d);
-  return { cols: g('列数', 3), rows: g('行数', 5), lw: g('ラベル幅mm', 60), lh: g('ラベル高さmm', 55),
-           mt: g('上余白mm', 11), ml: g('左余白mm', 15), gx: g('横間隔mm', 0), gy: g('縦間隔mm', 0) };
+  return { cols: g('列数', 4), rows: g('行数', 5), lw: g('ラベル幅mm', 50), lh: g('ラベル高さmm', 57),
+           mt: g('上余白mm', 6), ml: g('左余白mm', 5), gx: g('横間隔mm', 0), gy: g('縦間隔mm', 0) };
 }
 function loadLayout() {
   let L = defaultLayout();
