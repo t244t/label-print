@@ -98,7 +98,7 @@
     <label class="f">名称</label>
     <input id="name" oninput="render()">
     <div class="row">
-      <div><label class="f">税抜価格（円）</label><input id="price" type="number" inputmode="numeric" min="0" oninput="render()"></div>
+      <div><label class="f">税抜価格（円）</label><input id="price" type="number" inputmode="decimal" min="0" step="0.01" oninput="render()"></div>
       <div><label class="f">税率（%）</label><input id="rate" type="number" inputmode="decimal" min="0" oninput="render()"></div>
     </div>
     <label class="f">バーコード（13桁／12桁／価格埋込なら8桁）</label>
@@ -244,7 +244,7 @@ function pickProducer(silent) {
 // ===== 価格・バーコード =====
 function taxIn(price, rate) {
   // 小数誤差を避けるため整数で計算（銭単位）
-  const sen = Math.round(price * (100 + rate));
+  const sen = Math.round(Math.round(price * 100) * (100 + rate) / 100);
   return { int: Math.floor(sen / 100), dec: sen % 100 };
 }
 
@@ -313,14 +313,15 @@ const PLA_SVG = `<svg viewBox="0 0 40 40">
 
 // ===== ラベル描画 =====
 function labelHtml() {
-  const price = Math.floor(+$('price').value || 0);
+  const price = Math.round((+$('price').value || 0) * 100) / 100;
   const rate = +$('rate').value || 0;
   const t = taxIn(price, rate);
+  const ex = taxIn(price, 0);
   const bc = buildCode();
   $('bcNote').textContent = bc.note;
   const d = $('date').value; // yyyy-mm-dd
   const dateStr = d ? d.slice(2, 4) + '.' + d.slice(5, 7) + '.' + d.slice(8, 10) : '';
-  const decStr = t.dec ? `<small>.${String(t.dec).padStart(2, '0')}</small>` : '';
+  const dec = v => `<small>.${String(v).padStart(2, '0')}</small>`;
   return `<div class="label">
     <div class="lb-name"><span class="lb-k">名　称</span><span class="v">${esc($('name').value)}</span></div>
     <div class="lb-mid">${$('pla').checked ? PLA_SVG : '<span style="width:7.5mm"></span>'}<span class="m">${esc($('message').value)}</span></div>
@@ -335,8 +336,8 @@ function labelHtml() {
     <div class="lb-bottom">
       <div class="lb-bc">${bc.code ? eanSvg(bc.code) + `<div class="num">${bc.code}</div>` : ''}</div>
       <div class="lb-price">
-        <span class="k">税抜</span><span class="p1">${price.toLocaleString()}<span class="yen">円</span></span>
-        <span class="k">税込</span><span class="p2">${t.int.toLocaleString()}${decStr}<span class="yen">円</span></span>
+        <span class="k">税抜</span><span class="p1">${ex.int.toLocaleString()}${dec(ex.dec)}<span class="yen">円</span></span>
+        <span class="k">税込</span><span class="p2">${t.int.toLocaleString()}${dec(t.dec)}<span class="yen">円</span></span>
       </div>
     </div>
   </div>`;
@@ -443,7 +444,7 @@ function doPrint() {
   $('printMsg').textContent = '';
   window.print();
   if (GAS_URL) {
-    const price = Math.floor(+$('price').value || 0);
+    const price = Math.round((+$('price').value || 0) * 100) / 100;
     const t = taxIn(price, +$('rate').value || 0);
     const data = {
       name: $('name').value, barcode: bc.code, price, priceTax: t.int + t.dec / 100,
