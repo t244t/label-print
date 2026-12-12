@@ -31,6 +31,13 @@
   .a4mini { position: relative; width: 210px; height: 297px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
   .a4mini div { position: absolute; border: 1px solid #bbb; background: #f2f2f2; }
   .a4mini div.on { background: #a5d6a7; border-color: var(--main); }
+  .a4mini div.on2 { background: #90caf9; border-color: #1565c0; }
+  .qlist { list-style: none; padding: 0; margin: 8px 0 0; }
+  .qlist li { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid #eee; font-size: 14px; }
+  .qlist li .nm { flex: 1; }
+  .qlist li input { width: 64px; padding: 4px; font-size: 15px; }
+  .qlist li button { padding: 4px 10px; font-size: 13px; background: #fdecea; color: #c62828; }
+  .btn-add { background: #1565c0; color: #fff; width: 100%; font-weight: bold; }
   #printArea { display: none; }
 
   /* ===== A4 面付け ===== */
@@ -150,15 +157,22 @@
       <h2>プレビュー</h2>
       <div class="stage" id="stage"></div>
       <div class="row" style="margin-top:12px; align-items:flex-end">
-        <div><label class="f">印刷枚数（ラベル数）</label><input id="copies" type="number" min="1" value="1" inputmode="numeric" oninput="drawMini()"></div>
+        <div><label class="f">枚数</label><input id="copies" type="number" min="1" value="1" inputmode="numeric" oninput="drawMini()"></div>
         <div><label class="f">開始位置（何面目から）</label><input id="start" type="number" min="1" value="1" inputmode="numeric" oninput="drawMini()"></div>
       </div>
       <p class="note">使いかけのシートは、残っている最初の面の番号（左上から右へ 1,2,3…）を開始位置に入れます。</p>
       <div class="a4wrap"><div class="a4mini" id="a4mini"></div></div>
       <div class="note" id="sheetNote" style="text-align:center"></div>
-      <button class="btn-sub" style="width:100%; margin-top:8px" onclick="loadMaster()">マスタ再読込</button>
-      <button class="btn-print" style="margin-top:12px" onclick="doPrint()">印刷する</button>
+      <button class="btn-add" style="margin-top:12px" onclick="addToList()">＋ 印刷リストに追加</button>
+      <div id="qbox" style="display:none">
+        <h2 style="margin-top:14px">印刷リスト</h2>
+        <ul class="qlist" id="qlist"></ul>
+        <button class="btn-print" style="margin-top:10px" onclick="printList()">リストをまとめて印刷</button>
+        <button class="btn-sub" style="width:100%; margin-top:8px" onclick="clearList()">リストを空にする</button>
+      </div>
+      <button class="btn-print" id="btnOne" style="margin-top:12px" onclick="doPrint()">この商品だけ印刷</button>
       <div class="msg" id="printMsg"></div>
+      <button class="btn-sub" style="width:100%; margin-top:8px" onclick="loadMaster()">マスタ再読込</button>
     </div>
   </section>
 </main>
@@ -408,7 +422,8 @@ function cellHtml(label, frame, x, y) {
 function counts() {
   const L = layout();
   const per = L.cols * L.rows;
-  const n = Math.max(1, Math.min(1000, Math.floor(+$('copies').value || 1)));
+  const n = queue.length ? queue.reduce((a, q) => a + q.copies, 0)
+                         : Math.max(1, Math.min(1000, Math.floor(+$('copies').value || 1)));
   const st = Math.max(1, Math.min(per, Math.floor(+$('start').value || 1)));
   return { L, per, n, st, sheets: Math.ceil((st - 1 + n) / per) };
 }
@@ -418,45 +433,99 @@ function drawMini() {
   let h = '';
   for (let i = 0; i < per; i++) {
     const c = i % L.cols, r = Math.floor(i / L.cols);
-    const on = i >= st - 1 && i < st - 1 + n;
-    h += `<div class="${on ? 'on' : ''}" style="left:${L.ml + c * (L.w + L.gx)}px;top:${L.mt + r * (L.h + L.gy)}px;width:${L.w}px;height:${L.h}px"></div>`;
+    const k = i - (st - 1);
+    let cls = '';
+    if (k >= 0 && k < n) cls = queue.length ? (kindAt(k) % 2 ? 'on2' : 'on') : 'on';
+    h += `<div class="${cls}" style="left:${L.ml + c * (L.w + L.gx)}px;top:${L.mt + r * (L.h + L.gy)}px;width:${L.w}px;height:${L.h}px"></div>`;
   }
   $('a4mini').innerHTML = h;
   const over = L.ml + L.cols * L.w + (L.cols - 1) * L.gx > 210 || L.mt + L.rows * L.h + (L.rows - 1) * L.gy > 297;
-  $('sheetNote').textContent = `1シート ${per}面 ／ 使用シート ${sheets}枚` + (over ? '　⚠ A4からはみ出しています' : '');
+  $('sheetNote').textContent = (queue.length ? `リスト ${queue.length}種類・${n}枚 ／ ` : '') + `1シート ${per}面 ／ 使用シート ${sheets}枚` + (over ? '　⚠ A4からはみ出しています' : '');
 }
 
 // ===== 印刷 =====
-function doPrint() {
-  const { L, per, n, st, sheets } = counts();
-  const bc = buildCode();
-  if ($('barcode').value && !bc.code) { $('printMsg').textContent = 'バーコードを確認してください。'; return; }
-  const one = labelHtml();
+// labels: ラベルHTMLを1枚ずつ並べた配列
+function printLabels(labels) {
+  const L = layout();
+  const per = L.cols * L.rows;
+  const st = Math.max(1, Math.min(per, Math.floor(+$('start').value || 1)));
+  const sheets = Math.ceil((st - 1 + labels.length) / per);
   const frame = $('frame').checked;
   let html = '';
   for (let s = 0; s < sheets; s++) {
     html += '<div class="sheet">';
     for (let i = 0; i < per; i++) {
       const idx = s * per + i - (st - 1); // 何枚目のラベルか
-      if (idx < 0 || idx >= n) continue;
+      if (idx < 0 || idx >= labels.length) continue;
       const c = i % L.cols, r = Math.floor(i / L.cols);
-      html += cellHtml(one, frame, L.ml + c * (L.w + L.gx), L.mt + r * (L.h + L.gy));
+      html += cellHtml(labels[idx], frame, L.ml + c * (L.w + L.gx), L.mt + r * (L.h + L.gy));
     }
     html += '</div>';
   }
   $('printArea').innerHTML = html;
   $('printMsg').textContent = '';
   window.print();
-  if (GAS_URL) {
-    const price = Math.round((+$('price').value || 0) * 100) / 100;
-    const t = taxIn(price, +$('rate').value || 0);
-    const data = {
-      name: $('name').value, barcode: bc.code, price, priceTax: t.int + t.dec / 100,
-      origin: $('origin').value, amount: $('amount').value, date: $('date').value,
-      producer: $('pName').value, copies: n,
-    };
-    fetch(GAS_URL + '?action=log&data=' + encodeURIComponent(JSON.stringify(data))).catch(() => {});
-  }
+}
+
+function currentEntry() {
+  const bc = buildCode();
+  if ($('barcode').value && !bc.code) { $('printMsg').textContent = 'バーコードを確認してください。'; return null; }
+  const n = Math.max(1, Math.min(1000, Math.floor(+$('copies').value || 1)));
+  const price = Math.round((+$('price').value || 0) * 100) / 100;
+  const t = taxIn(price, +$('rate').value || 0);
+  return {
+    name: $('name').value || '（名称なし）', copies: n, html: labelHtml(),
+    log: { name: $('name').value, barcode: bc.code, price, priceTax: t.int + t.dec / 100,
+           origin: $('origin').value, amount: $('amount').value, date: $('date').value,
+           producer: $('pName').value, copies: n },
+  };
+}
+
+function sendLog(entries) {
+  if (!GAS_URL) return;
+  entries.forEach(e => {
+    e.log.copies = e.copies;
+    fetch(GAS_URL + '?action=log&data=' + encodeURIComponent(JSON.stringify(e.log))).catch(() => {});
+  });
+}
+
+function doPrint() {
+  const e = currentEntry();
+  if (!e) return;
+  printLabels(Array(e.copies).fill(e.html));
+  sendLog([e]);
+}
+
+// ===== 印刷リスト（数種類をまとめて印刷） =====
+let queue = [];
+function addToList() {
+  const e = currentEntry();
+  if (!e) return;
+  queue.push(e);
+  $('copies').value = 1;
+  $('itemSel').value = '';
+  drawList();
+}
+function drawList() {
+  $('qbox').style.display = queue.length ? '' : 'none';
+  $('btnOne').style.display = queue.length ? 'none' : '';
+  $('qlist').innerHTML = queue.map((q, i) =>
+    `<li><span class="nm">${esc(q.name)}</span><input type="number" min="1" value="${q.copies}" onchange="setQty(${i}, this.value)">枚<button onclick="delItem(${i})">削除</button></li>`).join('');
+  drawMini();
+}
+function setQty(i, v) { queue[i].copies = Math.max(1, Math.floor(+v || 1)); drawList(); }
+function delItem(i) { queue.splice(i, 1); drawList(); }
+function clearList() { queue = []; drawList(); }
+function kindAt(k) { // k枚目がリストの何番目の商品か
+  for (let i = 0; i < queue.length; i++) { if (k < queue[i].copies) return i; k -= queue[i].copies; }
+  return 0;
+}
+function printList() {
+  if (!queue.length) return;
+  const labels = [];
+  queue.forEach(q => { for (let i = 0; i < q.copies; i++) labels.push(q.html); });
+  printLabels(labels);
+  sendLog(queue);
 }
 
 // ===== 共通 =====
