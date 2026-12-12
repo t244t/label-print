@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ラベルシール作成</title>
+<style>
+  :root { --main: #2e7d32; --line: #ccc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; background: #f4f6f4; color: #222; }
+  header { background: var(--main); color: #fff; padding: 12px 16px; font-size: 18px; font-weight: bold; }
+  main { display: flex; flex-wrap: wrap; gap: 16px; padding: 12px; max-width: 980px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .form { flex: 1 1 360px; }
+  .preview { flex: 1 1 300px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  h2 { font-size: 15px; margin: 4px 0 10px; color: var(--main); border-left: 4px solid var(--main); padding-left: 6px; }
+  label.f { display: block; font-size: 12px; color: #555; margin: 8px 0 2px; }
+  input, select, textarea { width: 100%; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .row { display: flex; gap: 8px; }
+  .row > div { flex: 1; }
+  .chk { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; }
+  .chk input { width: auto; }
+  button { font-size: 16px; padding: 12px; border: none; border-radius: 8px; cursor: pointer; }
+  .btn-print { background: var(--main); color: #fff; width: 100%; font-weight: bold; font-size: 18px; }
+  .btn-sub { background: #e8f0e8; color: var(--main); }
+  .msg { font-size: 12px; color: #c62828; min-height: 1em; }
+  .note { font-size: 12px; color: #666; }
+  .stage { background: #ddd; padding: 16px; border-radius: 8px; overflow: auto; max-width: 100%; }
+  .stage .label { box-shadow: 0 1px 4px rgba(0,0,0,.3); transform-origin: top left; }
+  .a4wrap { background: #ddd; padding: 10px; border-radius: 8px; display: flex; justify-content: center; }
+  .a4mini { position: relative; width: 210px; height: 297px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .a4mini div { position: absolute; border: 1px solid #bbb; background: #f2f2f2; }
+  .a4mini div.on { background: #a5d6a7; border-color: var(--main); }
+  #printArea { display: none; }
+
+  /* ===== A4 面付け ===== */
+  .sheet { position: relative; width: 210mm; height: 297mm; overflow: hidden; page-break-after: always; break-after: page; }
+  .sheet:last-child { page-break-after: auto; break-after: auto; }
+  .cell { position: absolute; overflow: hidden; }
+  .cell.frame { outline: 0.2mm dashed #999; }
+  .cell .label { position: absolute; transform-origin: top left; }
+
+  /* ===== ラベル本体（mm 単位） ===== */
+  .label {
+    position: relative; background: #fff; overflow: hidden;
+    width: 60mm; height: 55mm; /* 基本デザイン寸法。実寸へは拡大縮小で合わせる */
+    padding: 2mm 2.5mm; color: #000;
+    font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", "MS Gothic", sans-serif;
+    display: flex; flex-direction: column; line-height: 1.15;
+  }
+  .lb-k { font-size: 2.2mm; width: 9mm; flex: none; letter-spacing: .1mm; }
+  .lb-name { display: flex; align-items: center; height: 7mm; }
+  .lb-name .v { font-size: 4.6mm; font-weight: bold; letter-spacing: .5mm; white-space: nowrap; overflow: hidden; }
+  .lb-mid { display: flex; gap: 1.5mm; height: 7.5mm; }
+  .lb-mid svg { width: 7.5mm; height: 7.5mm; flex: none; }
+  .lb-mid .m { font-size: 2.3mm; padding-left: 1.5mm; }
+  .lb-line { display: flex; align-items: baseline; min-height: 4.4mm; }
+  .lb-line .v { font-size: 3.4mm; }
+  .lb-line .date { margin-left: auto; display: flex; align-items: baseline; gap: 2mm; }
+  .lb-line .date .v { font-size: 3.4mm; letter-spacing: .2mm; }
+  .lb-prod { margin-top: auto; font-size: 3.2mm; }
+  .lb-prod div { white-space: nowrap; overflow: hidden; }
+  .lb-prod .tel { display: flex; gap: 3mm; }
+  .lb-bottom { display: flex; align-items: flex-end; margin-top: .8mm; height: 12mm; }
+  .lb-bc { width: 31.4mm; flex: none; }
+  .lb-bc svg { width: 31.4mm; height: 8.5mm; display: block; }
+  .lb-bc .num { font-family: "OCR B", "Courier New", monospace; font-size: 3mm; letter-spacing: .25mm; text-align: center; }
+  .lb-price { flex: 1; display: grid; grid-template-columns: auto 1fr; align-items: baseline; padding-left: 1.5mm; }
+  .lb-price .k { font-size: 2.3mm; }
+  .lb-price .p1 { text-align: right; font-size: 6.5mm; font-weight: bold; }
+  .lb-price .p2 { text-align: right; font-size: 4.2mm; font-weight: bold; }
+  .lb-price small { font-size: 2.4mm; font-weight: normal; }
+  .lb-price .yen { font-size: 2.6mm; font-weight: normal; margin-left: .3mm; }
+
+  @media print {
+    body { background: #fff; }
+    header, main { display: none !important; }
+    #printArea { display: block; }
+
+  }
+</style>
+<style>@page { size: A4; margin: 0; }</style>
+</head>
+<body>
+<header>ラベルシール作成</header>
+
+<main>
+  <section class="card form">
+    <h2>マスタから選ぶ</h2>
+    <label class="f">商品（名称で絞り込み）</label>
+    <input id="search" placeholder="名称の一部を入力" oninput="fillItemSelect()">
+    <select id="itemSel" onchange="pickItem()" style="margin-top:6px"></select>
+    <label class="f">生産者</label>
+    <select id="prodSel" onchange="pickProducer()"></select>
+    <div class="msg" id="loadMsg"></div>
+
+    <h2 style="margin-top:16px">ラベルの内容（直接入力もOK）</h2>
+    <label class="f">名称</label>
+    <input id="name" oninput="render()">
+    <div class="row">
+      <div><label class="f">税抜価格（円）</label><input id="price" type="number" inputmode="numeric" min="0" oninput="render()"></div>
+      <div><label class="f">税率（%）</label><input id="rate" type="number" inputmode="decimal" min="0" oninput="render()"></div>
+    </div>
+    <label class="f">バーコード（13桁／12桁／価格埋込なら8桁）</label>
+    <input id="barcode" inputmode="numeric" oninput="render()">
+    <label class="chk"><input type="checkbox" id="embed" onchange="render()">8桁の場合、税抜価格を埋め込む（インストアコード）</label>
+    <div class="note" id="bcNote"></div>
+    <div class="row">
+      <div><label class="f">産地名</label><input id="origin" list="originList" oninput="render()"><datalist id="originList"></datalist></div>
+      <div><label class="f">内容量</label><input id="amount" placeholder="例：200g" oninput="render()"></div>
+    </div>
+    <label class="f">出荷日付</label>
+    <input id="date" type="date" oninput="render()">
+    <label class="f">メッセージ</label>
+    <input id="message" oninput="render()">
+    <label class="chk"><input type="checkbox" id="pla" onchange="render()" checked>プラマークを表示</label>
+
+    <h2 style="margin-top:16px">生産者</h2>
+    <label class="f">生産者名</label><input id="pName" oninput="render()">
+    <label class="f">住所</label><input id="pAddr" oninput="render()">
+    <div class="row">
+      <div><label class="f">表示名</label><input id="pDisp" oninput="render()"></div>
+      <div><label class="f">電話</label><input id="pTel" inputmode="tel" oninput="render()"></div>
+    </div>
+
+    <h2 style="margin-top:16px">用紙（A4ラベルシート）</h2>
+    <div class="row">
+      <div><label class="f">列数（横）</label><input id="cols" type="number" min="1" oninput="saveLayout()"></div>
+      <div><label class="f">行数（縦）</label><input id="rows" type="number" min="1" oninput="saveLayout()"></div>
+    </div>
+    <div class="row">
+      <div><label class="f">ラベル幅（mm）</label><input id="lw" type="number" step="0.1" oninput="saveLayout()"></div>
+      <div><label class="f">ラベル高さ（mm）</label><input id="lh" type="number" step="0.1" oninput="saveLayout()"></div>
+    </div>
+    <div class="row">
+      <div><label class="f">上余白（mm）</label><input id="mt" type="number" step="0.1" oninput="saveLayout()"></div>
+      <div><label class="f">左余白（mm）</label><input id="ml" type="number" step="0.1" oninput="saveLayout()"></div>
+    </div>
+    <div class="row">
+      <div><label class="f">横の間隔（mm）</label><input id="gx" type="number" step="0.1" oninput="saveLayout()"></div>
+      <div><label class="f">縦の間隔（mm）</label><input id="gy" type="number" step="0.1" oninput="saveLayout()"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="frame" onchange="saveLayout()">枠線も印刷（普通紙で位置合わせするとき）</label>
+    <button class="btn-sub" style="margin-top:10px" onclick="resetLayout()">用紙設定をシートの値に戻す</button>
+    <p class="note">用紙設定はこの端末に保存されます。ブラウザの印刷画面では「用紙：A4」「余白：なし」「倍率：100%（実際のサイズ）」「ヘッダーとフッター：オフ」にします。最初は普通紙に枠線つきで印刷し、ラベルシートと重ねてずれを確認してください。</p>
+  </section>
+
+  <section class="preview">
+    <div class="card" style="width:100%">
+      <h2>プレビュー</h2>
+      <div class="stage" id="stage"></div>
+      <div class="row" style="margin-top:12px; align-items:flex-end">
+        <div><label class="f">印刷枚数（ラベル数）</label><input id="copies" type="number" min="1" value="1" inputmode="numeric" oninput="drawMini()"></div>
+        <div><label class="f">開始位置（何面目から）</label><input id="start" type="number" min="1" value="1" inputmode="numeric" oninput="drawMini()"></div>
+      </div>
+      <p class="note">使いかけのシートは、残っている最初の面の番号（左上から右へ 1,2,3…）を開始位置に入れます。</p>
+      <div class="a4wrap"><div class="a4mini" id="a4mini"></div></div>
+      <div class="note" id="sheetNote" style="text-align:center"></div>
+      <button class="btn-sub" style="width:100%; margin-top:8px" onclick="loadMaster()">マスタ再読込</button>
+      <button class="btn-print" style="margin-top:12px" onclick="doPrint()">印刷する</button>
+      <div class="msg" id="printMsg"></div>
+    </div>
+  </section>
+</main>
+
+<div id="printArea"></div>
+
+<script>
+// ▼ GAS をウェブアプリとしてデプロイした URL を貼る
+const GAS_URL = '';
+
+let M = { items: [], producers: [], origins: [], settings: {} };
+const $ = id => document.getElementById(id);
+
+// ===== マスタ読込 =====
+async function loadMaster() {
+  $('loadMsg').textContent = '読み込み中…';
+  try {
+    if (!GAS_URL) {
+      M = demoData();
+      $('loadMsg').textContent = 'GAS_URL が未設定のため見本データで表示しています。';
+    } else {
+      const r = await fetch(GAS_URL + '?action=master');
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error);
+      M = j.data;
+      $('loadMsg').textContent = '';
+    }
+  } catch (e) {
+    $('loadMsg').textContent = 'マスタを読み込めませんでした：' + e.message;
+  }
+  const s = M.settings || {};
+  if (!$('rate').value) $('rate').value = s['税率'] || 8;
+  if (!$('message').value) $('message').value = s['メッセージ'] || '';
+  loadLayout();
+  $('embed').checked = (s['価格埋込バーコード'] || 'あり') === 'あり';
+  if (!$('date').value) $('date').value = M.today || todayStr();
+
+  $('originList').innerHTML = (M.origins || []).map(o => `<option value="${esc(o)}">`).join('');
+  $('prodSel').innerHTML = '<option value="">（選択してください）</option>' +
+    M.producers.map((p, i) => `<option value="${i}">${esc(p['生産者名'])}</option>`).join('');
+  fillItemSelect();
+  render();
+}
+
+function fillItemSelect() {
+  const q = $('search').value.trim();
+  const opts = M.items.map((it, i) => ({ it, i })).filter(o => !q || String(o.it['名称']).includes(q));
+  $('itemSel').innerHTML = '<option value="">（商品を選択／手入力）</option>' +
+    opts.map(o => `<option value="${o.i}">${esc(o.it['名称'])}　${esc(o.it['税抜価格'])}円</option>`).join('');
+}
+
+function pickItem() {
+  const v = $('itemSel').value;
+  if (v === '') return;
+  const it = M.items[v];
+  $('name').value = it['名称'] || '';
+  $('barcode').value = String(it['バーコード'] || '').replace(/\D/g, '');
+  $('price').value = String(it['税抜価格'] || '').replace(/[^\d.]/g, '');
+  if (it['税率']) $('rate').value = it['税率'];
+  else $('rate').value = (M.settings || {})['税率'] || 8;
+  if (it['産地']) $('origin').value = it['産地'];
+  $('amount').value = it['内容量'] || '';
+  if (it['メッセージ']) $('message').value = it['メッセージ'];
+  $('pla').checked = !/なし|無|×|0|false/i.test(it['プラマーク'] || 'あり');
+  if (it['生産者']) {
+    const pi = M.producers.findIndex(p => p['生産者名'] === it['生産者']);
+    if (pi >= 0) { $('prodSel').value = pi; pickProducer(true); }
+  }
+  render();
+}
+
+function pickProducer(silent) {
+  const v = $('prodSel').value;
+  if (v === '') return;
+  const p = M.producers[v];
+  $('pName').value = p['生産者名'] || '';
+  $('pAddr').value = p['住所'] || '';
+  $('pDisp').value = p['表示名'] || '';
+  $('pTel').value = p['電話'] || '';
+  if (!silent) render();
+}
+
+// ===== 価格・バーコード =====
+function taxIn(price, rate) {
+  // 小数誤差を避けるため整数で計算（銭単位）
+  const sen = Math.round(price * (100 + rate));
+  return { int: Math.floor(sen / 100), dec: sen % 100 };
+}
+
+function eanCheck(d12) {
+  let s = 0;
+  for (let i = 0; i < 12; i++) s += +d12[i] * (i % 2 ? 3 : 1);
+  return String((10 - (s % 10)) % 10);
+}
+
+function buildCode() {
+  const raw = $('barcode').value.replace(/\D/g, '');
+  const price = Math.floor(+$('price').value || 0);
+  if (!raw) return { code: '', note: '' };
+  if (raw.length === 8 && $('embed').checked) {
+    if (price > 9999) return { code: '', note: '価格埋込は 9,999円 までです。' };
+    const d12 = raw + String(price).padStart(4, '0');
+    return { code: d12 + eanCheck(d12), note: '先頭8桁＋税抜価格4桁＋チェック数字で作成しています。' };
+  }
+  if (raw.length === 12) return { code: raw + eanCheck(raw), note: 'チェック数字を自動で付けました。' };
+  if (raw.length === 13) {
+    const ok = eanCheck(raw.slice(0, 12)) === raw[12];
+    return { code: raw, note: ok ? '' : '⚠ チェック数字が合いません（正しくは末尾 ' + eanCheck(raw.slice(0, 12)) + '）。' };
+  }
+  return { code: '', note: '⚠ バーコードは 8桁（価格埋込）・12桁・13桁で入力してください。' };
+}
+
+const EAN = {
+  L: ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'],
+  G: ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'],
+  R: ['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'],
+  P: ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'],
+};
+
+function eanSvg(code) {
+  if (!/^\d{13}$/.test(code)) return '<svg viewBox="0 0 95 30"></svg>';
+  const par = EAN.P[+code[0]];
+  let bits = '101';
+  for (let i = 1; i <= 6; i++) bits += EAN[par[i - 1]][+code[i]];
+  bits += '01010';
+  for (let i = 7; i <= 12; i++) bits += EAN.R[+code[i]];
+  bits += '101';
+  let rects = '';
+  for (let i = 0; i < bits.length; i++) {
+    if (bits[i] === '1') {
+      let w = 1;
+      while (bits[i + w] === '1') w++;
+      rects += `<rect x="${i}" y="0" width="${w}" height="30"/>`;
+      i += w - 1;
+    }
+  }
+  return `<svg viewBox="0 0 95 30" preserveAspectRatio="none" shape-rendering="crispEdges" fill="#000">${rects}</svg>`;
+}
+
+// ===== プラマーク =====
+const PLA_SVG = `<svg viewBox="0 0 40 40">
+  <g fill="none" stroke="#000" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 4 H31 a5 5 0 0 1 5 5 V16"/>
+    <path d="M16 36 H9 a5 5 0 0 1 -5 -5 V24"/>
+    <path d="M4 17 V9 a5 5 0 0 1 5 -5 H17"/>
+    <path d="M36 23 V31 a5 5 0 0 1 -5 5 H23"/>
+  </g>
+  <path d="M36 21 l-4.5 -6 h9 z" fill="#000"/>
+  <path d="M4 19 l4.5 6 h-9 z" fill="#000"/>
+  <text x="20" y="26" text-anchor="middle" font-size="12" font-weight="bold" font-family="sans-serif">プラ</text>
+</svg>`;
+
+// ===== ラベル描画 =====
+function labelHtml() {
+  const price = Math.floor(+$('price').value || 0);
+  const rate = +$('rate').value || 0;
+  const t = taxIn(price, rate);
+  const bc = buildCode();
+  $('bcNote').textContent = bc.note;
+  const d = $('date').value; // yyyy-mm-dd
+  const dateStr = d ? d.slice(2, 4) + '.' + d.slice(5, 7) + '.' + d.slice(8, 10) : '';
+  const decStr = t.dec ? `<small>.${String(t.dec).padStart(2, '0')}</small>` : '';
+  return `<div class="label">
+    <div class="lb-name"><span class="lb-k">名　称</span><span class="v">${esc($('name').value)}</span></div>
+    <div class="lb-mid">${$('pla').checked ? PLA_SVG : '<span style="width:7.5mm"></span>'}<span class="m">${esc($('message').value)}</span></div>
+    <div class="lb-line"><span class="lb-k">産地名</span><span class="v">${esc($('origin').value)}</span></div>
+    <div class="lb-line"><span class="lb-k">内容量</span><span class="v">${esc($('amount').value)}</span>
+      <span class="date"><span class="lb-k" style="width:auto">出荷日付</span><span class="v">${dateStr}</span></span></div>
+    <div class="lb-prod">
+      <div><span class="lb-k" style="display:inline-block">生産者</span> ${esc($('pName').value)}</div>
+      <div>${esc($('pAddr').value)}</div>
+      <div class="tel"><span>${esc($('pDisp').value)}</span>${$('pTel').value ? `<span>電話 ${esc($('pTel').value)}</span>` : ''}</div>
+    </div>
+    <div class="lb-bottom">
+      <div class="lb-bc">${bc.code ? eanSvg(bc.code) + `<div class="num">${bc.code}</div>` : ''}</div>
+      <div class="lb-price">
+        <span class="k">税抜</span><span class="p1">${price.toLocaleString()}<span class="yen">円</span></span>
+        <span class="k">税込</span><span class="p2">${t.int.toLocaleString()}${decStr}<span class="yen">円</span></span>
+      </div>
+    </div>
+  </div>`;
+}
+
+function render() {
+  const stage = $('stage');
+  stage.innerHTML = cellHtml(labelHtml(), false);
+  const cell = stage.querySelector('.cell');
+  cell.style.position = 'relative';
+  cell.style.background = '#fff';
+  cell.style.boxShadow = '0 1px 4px rgba(0,0,0,.3)';
+  cell.style.transformOrigin = 'top left';
+  // 画面幅に合わせて拡大表示（印刷には影響しない）
+  const avail = stage.clientWidth - 32;
+  const scale = Math.min(3, avail / cell.offsetWidth);
+  cell.style.transform = `scale(${scale})`;
+  stage.style.height = (cell.offsetHeight * scale + 32) + 'px';
+  drawMini();
+}
+
+// ===== 用紙レイアウト（A4面付け） =====
+const LAYOUT_KEYS = ['cols', 'rows', 'lw', 'lh', 'mt', 'ml', 'gx', 'gy'];
+function defaultLayout() {
+  const s = M.settings || {};
+  const g = (k, d) => (s[k] !== undefined && s[k] !== '' ? s[k] : d);
+  return { cols: g('列数', 3), rows: g('行数', 5), lw: g('ラベル幅mm', 60), lh: g('ラベル高さmm', 55),
+           mt: g('上余白mm', 11), ml: g('左余白mm', 15), gx: g('横間隔mm', 0), gy: g('縦間隔mm', 0) };
+}
+function loadLayout() {
+  let L = defaultLayout();
+  try { L = Object.assign(L, JSON.parse(localStorage.getItem('labelLayout') || '{}')); } catch (e) {}
+  LAYOUT_KEYS.forEach(k => ($(k).value = L[k]));
+  $('frame').checked = !!L.frame;
+}
+function saveLayout() {
+  const L = {};
+  LAYOUT_KEYS.forEach(k => (L[k] = $(k).value));
+  L.frame = $('frame').checked;
+  localStorage.setItem('labelLayout', JSON.stringify(L));
+  render();
+}
+function resetLayout() {
+  localStorage.removeItem('labelLayout');
+  loadLayout();
+  render();
+}
+function layout() {
+  const n = k => +$(k).value || 0;
+  return { cols: Math.max(1, n('cols')), rows: Math.max(1, n('rows')), w: n('lw') || 60, h: n('lh') || 55,
+           mt: n('mt'), ml: n('ml'), gx: n('gx'), gy: n('gy') };
+}
+
+// 60×55mm のデザインを実寸のセルに合わせて縮小・拡大して中央に置く
+function cellHtml(label, frame, x, y) {
+  const L = layout();
+  const sc = Math.min(L.w / 60, L.h / 55);
+  const ox = (L.w - 60 * sc) / 2, oy = (L.h - 55 * sc) / 2;
+  const pos = x === undefined ? '' : `left:${x}mm;top:${y}mm;`;
+  return `<div class="cell${frame ? ' frame' : ''}" style="${pos}width:${L.w}mm;height:${L.h}mm">` +
+    label.replace('class="label"', `class="label" style="left:${ox}mm;top:${oy}mm;transform:scale(${sc})"`) + '</div>';
+}
+
+function counts() {
+  const L = layout();
+  const per = L.cols * L.rows;
+  const n = Math.max(1, Math.min(1000, Math.floor(+$('copies').value || 1)));
+  const st = Math.max(1, Math.min(per, Math.floor(+$('start').value || 1)));
+  return { L, per, n, st, sheets: Math.ceil((st - 1 + n) / per) };
+}
+
+function drawMini() {
+  const { L, per, n, st, sheets } = counts();
+  let h = '';
+  for (let i = 0; i < per; i++) {
+    const c = i % L.cols, r = Math.floor(i / L.cols);
+    const on = i >= st - 1 && i < st - 1 + n;
+    h += `<div class="${on ? 'on' : ''}" style="left:${L.ml + c * (L.w + L.gx)}px;top:${L.mt + r * (L.h + L.gy)}px;width:${L.w}px;height:${L.h}px"></div>`;
+  }
+  $('a4mini').innerHTML = h;
+  const over = L.ml + L.cols * L.w + (L.cols - 1) * L.gx > 210 || L.mt + L.rows * L.h + (L.rows - 1) * L.gy > 297;
+  $('sheetNote').textContent = `1シート ${per}面 ／ 使用シート ${sheets}枚` + (over ? '　⚠ A4からはみ出しています' : '');
+}
+
+// ===== 印刷 =====
+function doPrint() {
+  const { L, per, n, st, sheets } = counts();
+  const bc = buildCode();
+  if ($('barcode').value && !bc.code) { $('printMsg').textContent = 'バーコードを確認してください。'; return; }
+  const one = labelHtml();
+  const frame = $('frame').checked;
+  let html = '';
+  for (let s = 0; s < sheets; s++) {
+    html += '<div class="sheet">';
+    for (let i = 0; i < per; i++) {
+      const idx = s * per + i - (st - 1); // 何枚目のラベルか
+      if (idx < 0 || idx >= n) continue;
+      const c = i % L.cols, r = Math.floor(i / L.cols);
+      html += cellHtml(one, frame, L.ml + c * (L.w + L.gx), L.mt + r * (L.h + L.gy));
+    }
+    html += '</div>';
+  }
+  $('printArea').innerHTML = html;
+  $('printMsg').textContent = '';
+  window.print();
+  if (GAS_URL) {
+    const price = Math.floor(+$('price').value || 0);
+    const t = taxIn(price, +$('rate').value || 0);
+    const data = {
+      name: $('name').value, barcode: bc.code, price, priceTax: t.int + t.dec / 100,
+      origin: $('origin').value, amount: $('amount').value, date: $('date').value,
+      producer: $('pName').value, copies: n,
+    };
+    fetch(GAS_URL + '?action=log&data=' + encodeURIComponent(JSON.stringify(data))).catch(() => {});
+  }
+}
+
+// ===== 共通 =====
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function demoData() {
+  return {
+    items: [{ '名称': 'サンプル野菜', 'バーコード': '20000001', '税抜価格': '150', '産地': '福岡県産', '内容量': '200g', 'プラマーク': 'あり', 'メッセージ': 'お買上げありがとう御座います。', '生産者': 'サンプル農園', '税率': '' }],
+    producers: [{ '生産者名': 'サンプル農園', '住所': '福岡県〇〇市〇〇1-2-3', '表示名': 'サンプル農園', '電話': '000-000-0000' }],
+    origins: ['福岡県産', '糸島市産', '国産'],
+    settings: { '税率': '8', 'メッセージ': 'お買上げありがとう御座います。', '価格埋込バーコード': 'あり' },
+    today: todayStr(),
+  };
+}
+
+window.addEventListener('resize', render);
+loadMaster().then(() => { $('itemSel').value = M.items.length ? 0 : ''; pickItem(); });
+</script>
+</body>
+</html>
