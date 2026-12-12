@@ -65,7 +65,7 @@
   .lb-bc { width: 31.4mm; flex: none; }
   .lb-bc svg { width: 31.4mm; height: 8.5mm; display: block; }
   .lb-bc .num { font-family: "OCR B", "Courier New", monospace; font-size: 3mm; letter-spacing: .25mm; text-align: center; }
-  .lb-price { flex: 1; display: grid; grid-template-columns: auto 1fr; align-items: baseline; padding-left: 1.5mm; }
+  .lb-price { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 1mm; padding-left: 1mm; white-space: nowrap; }
   .lb-price .k { font-size: 2.3mm; }
   .lb-price .p1 { text-align: right; font-size: 6.5mm; font-weight: bold; }
   .lb-price .p2 { text-align: right; font-size: 4.2mm; font-weight: bold; }
@@ -322,6 +322,10 @@ function labelHtml() {
   const d = $('date').value; // yyyy-mm-dd
   const dateStr = d ? d.slice(2, 4) + '.' + d.slice(5, 7) + '.' + d.slice(8, 10) : '';
   const dec = v => `<small>.${String(v).padStart(2, '0')}</small>`;
+  // 桁数が増えても枠からはみ出さないよう文字サイズを調整
+  const fs = (n, sizes) => sizes[Math.min(sizes.length - 1, Math.max(0, n.toLocaleString().length - 2))];
+  const fs1 = fs(ex.int, [6.5, 5.4, 4.3, 3.6, 3.0]);
+  const fs2 = fs(t.int, [4.4, 4.2, 3.7, 3.2, 2.8]);
   return `<div class="label">
     <div class="lb-name"><span class="lb-k">名　称</span><span class="v">${esc($('name').value)}</span></div>
     <div class="lb-mid">${$('pla').checked ? PLA_SVG : '<span style="width:7.5mm"></span>'}<span class="m">${esc($('message').value)}</span></div>
@@ -336,8 +340,8 @@ function labelHtml() {
     <div class="lb-bottom">
       <div class="lb-bc">${bc.code ? eanSvg(bc.code) + `<div class="num">${bc.code}</div>` : ''}</div>
       <div class="lb-price">
-        <span class="k">税抜</span><span class="p1">${ex.int.toLocaleString()}${dec(ex.dec)}<span class="yen">円</span></span>
-        <span class="k">税込</span><span class="p2">${t.int.toLocaleString()}${dec(t.dec)}<span class="yen">円</span></span>
+        <span class="k">税抜</span><span class="p1" style="font-size:${fs1}mm">${ex.int.toLocaleString()}${dec(ex.dec)}<span class="yen">円</span></span>
+        <span class="k">税込</span><span class="p2" style="font-size:${fs2}mm">${t.int.toLocaleString()}${dec(t.dec)}<span class="yen">円</span></span>
       </div>
     </div>
   </div>`;
